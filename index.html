@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Grand Jaipur</title>
+    <meta name="theme-color" content="#241438">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <style>
+      /* The colours of the game's menu: plum evening sky, marigold, gold. */
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #241438 }
+      body > canvas { display: block; position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: #241438 }
+      body > div.loading { position: fixed; left: 0; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+        background: linear-gradient(to bottom, #241438, #7a2c4c 58%, #9e3e58 74%, #30101c) }
+      div.gate { position: relative; width: min(92vw, 120vh, 640px); aspect-ratio: 4 / 3 }
+      div.gate > svg { position: absolute; width: 100%; height: 100%; fill: rgba(48, 12, 26, 0.47); stroke: #ffcc5c; stroke-width: 12; stroke-linejoin: round }
+      div.name { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-family: Georgia, serif; white-space: nowrap }
+      div.name h1 { margin: 0; font-size: min(9vw, 11.7vh, 62px); color: #ffcc5c; text-shadow: 0 3px 0 #4a1420 }
+      div.name p { margin: 6px 0 0; font-size: min(3.2vw, 4.2vh, 20px); color: #ffeacc }
+      div.bar { position: absolute; left: 25%; width: 50%; top: 68%; height: 10px; border: 2px solid #ffcc5c; border-radius: 8px; background: rgba(48, 12, 26, 0.7); overflow: hidden }
+      div.bar > div { width: 0%; height: 100%; background: linear-gradient(to right, #ff9929, #ffcc5c) }
+      body > div.credit { position: fixed; left: 8px; right: 8px; bottom: 8px; text-align: center; font: 12px arial, sans-serif; color: rgba(255, 234, 204, 0.75) }
+      div.credit a { color: inherit }
+      body > div.warning { position: fixed; left: 50%; top: 5%; transform: translate(-50%); z-index: 1; background: white; padding: 10px; font-family: arial; display: none }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+    <div id="unity-loading-bar" class="loading">
+      <div class="gate">
+        <svg viewBox="-600 -600 1200 940" aria-hidden="true">
+          <path d="M-560 300 L-560 -140 L-557 -156 L-556 -171 L-556 -187 L-554 -202 L-550 -216 L-540 -230 L-525 -241 L-504 -251 L-511 -267 L-515 -282 L-515 -297 L-510 -310 L-498 -321 L-482 -330 L-462 -337 L-439 -342 L-440 -357 L-438 -372 L-431 -386 L-420 -396 L-403 -404 L-382 -409 L-358 -411 L-332 -410 L-325 -426 L-316 -441 L-303 -453 L-286 -462 L-264 -467 L-239 -467 L-212 -463 L-185 -457 L-169 -473 L-151 -488 L-130 -499 L-106 -506 L-80 -507 L-53 -504 L-26 -496 L0 -486 L26 -496 L53 -504 L80 -507 L106 -506 L130 -499 L151 -488 L169 -473 L185 -457 L212 -463 L239 -467 L264 -467 L286 -462 L303 -453 L316 -441 L325 -426 L332 -410 L358 -411 L382 -409 L403 -404 L420 -396 L431 -386 L438 -372 L440 -357 L439 -342 L462 -337 L482 -330 L498 -321 L510 -310 L515 -297 L515 -282 L511 -267 L504 -251 L525 -241 L540 -230 L550 -216 L554 -202 L556 -187 L556 -171 L557 -156 L560 -140 L560 300"/>
+          <path d="M-600 -140h80M520 -140h80M0 -520v-30"/>
+          <ellipse cx="0" cy="-564" rx="15" ry="20" style="fill:#ffcc5c;stroke:none"/>
+        </svg>
+        <div class="name">
+          <h1>Grand Jaipur</h1>
+          <p>Open city, open roads</p>
+        </div>
+        <div class="bar"><div id="unity-progress-bar-full"></div></div>
+      </div>
+    </div>
+    <div id="unity-credit" class="credit">Map data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a> &middot; Microsoft &middot; Google Open Buildings</div>
+    <div id="unity-warning" class="warning"></div>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+
+      // Errors stay on screen; warnings and messages disappear after a few seconds.
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: red; padding: 10px;';
+        else {
+          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/WebGL.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/WebGL.data.unityweb",
+        frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
+        codeUrl: buildUrl + "/WebGL.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "Kishan",
+        productName: "Grand Jaipur",
+        productVersion: "0.1.0.1",
+        showBanner: unityShowBanner,
+        // Unity keeps the render size matched to the canvas CSS size (window resizes included).
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      };
+
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
+        }).then(() => {
+          document.querySelector("#unity-loading-bar").style.display = "none";
+          document.querySelector("#unity-credit").style.display = "none";
+          canvas.focus();
+        }).catch((message) => {
+          unityShowBanner(message, 'error');
+        });
+      };
+      script.onerror = () => unityShowBanner("Could not load " + loaderUrl, 'error');
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
